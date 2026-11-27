@@ -4,6 +4,7 @@ import {
   apiPost,
   apiPut,
   escapeHtml,
+  formatHHMM12,
   openModal,
   showToast,
 } from '../api.js';
@@ -83,8 +84,8 @@ export async function renderShiftsView(container) {
                           </span>
                         </td>
                         <td class="mono"><strong>${escapeHtml(sh.code)}</strong></td>
-                        <td class="mono">${escapeHtml(sh.start_time)} – ${escapeHtml(
-                          sh.end_time
+                        <td class="mono">${escapeHtml(formatHHMM12(sh.start_time))} – ${escapeHtml(
+                          formatHHMM12(sh.end_time)
                         )}${
                           sh.end_time <= sh.start_time
                             ? ' <span class="text-muted">(overnight)</span>'

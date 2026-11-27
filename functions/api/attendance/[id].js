@@ -1,4 +1,10 @@
-import { errorJson, json, readJsonBody, requireAdmin } from '../../_lib/db.js';
+import {
+  errorJson,
+  json,
+  readJsonBody,
+  requireAdmin,
+  resolveManualOrAutoShift,
+} from '../../_lib/db.js';
 import { isValidDateStr } from '../../_lib/time.js';
 
 export async function onRequestPut(context) {
@@ -51,23 +57,21 @@ export async function onRequestPut(context) {
     .first();
   if (!user) return errorJson('User not found', 404);
 
+  let finalShiftId = existing.shift_id;
   let shiftName = existing.shift_name_snapshot;
   let shiftTime = existing.shift_time_snapshot;
   if (body.shift_id !== undefined) {
-    if (shiftId) {
-      const sh = await context.env.DB.prepare('SELECT * FROM shifts WHERE id = ?')
-        .bind(shiftId)
-        .first();
-      if (!sh) return errorJson('Shift not found', 404);
-      shiftName = sh.name;
-      shiftTime = `${sh.start_time} - ${sh.end_time}`;
-    } else {
-      shiftName =
-        typeof body.shift_name_snapshot === 'string' && body.shift_name_snapshot.trim()
-          ? body.shift_name_snapshot.trim()
-          : 'Custom Duty';
-      shiftTime = '';
-    }
+    const tz = context.data.settings.timezone || 'UTC';
+    const resolved = await resolveManualOrAutoShift(
+      context.env.DB,
+      tz,
+      userId,
+      shiftId,
+      new Date(clockInAt)
+    );
+    finalShiftId = resolved.shiftId;
+    shiftName = resolved.shiftName;
+    shiftTime = resolved.shiftTime;
   }
 
   let durationMinutes = null;
@@ -87,7 +91,7 @@ export async function onRequestPut(context) {
   )
     .bind(
       userId,
-      shiftId,
+      finalShiftId,
       shiftName,
       shiftTime,
       dutyDate,

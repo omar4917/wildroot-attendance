@@ -5,6 +5,7 @@ import {
   SESSION_COOKIE_NAME,
   verifySession,
 } from './crypto.js';
+import { addDays, autoSelectShift, getLocalNowParts } from './time.js';
 
 export function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
@@ -260,4 +261,80 @@ export function requireAdmin(ctx) {
     return errorJson('Admin authority required', 403);
   }
   return null;
+}
+
+export async function resolveManualOrAutoShift(
+  db,
+  timezone,
+  userId,
+  requestedShiftId,
+  clockInDate
+) {
+  if (requestedShiftId) {
+    const sh = await db
+      .prepare('SELECT * FROM shifts WHERE id = ?')
+      .bind(Number(requestedShiftId))
+      .first();
+    if (!sh) {
+      const err = new Error('Shift not found');
+      err.status = 404;
+      throw err;
+    }
+    return {
+      shiftId: sh.id,
+      shiftName: sh.name,
+      shiftTime: `${sh.start_time} - ${sh.end_time}`,
+      autoSelectedShiftId: null,
+    };
+  }
+
+  const { results: activeShifts } = await db
+    .prepare(
+      'SELECT * FROM shifts WHERE is_active = 1 ORDER BY sort_order ASC, start_time ASC, id ASC'
+    )
+    .all();
+
+  if (!activeShifts || activeShifts.length === 0) {
+    return {
+      shiftId: null,
+      shiftName: 'Unassigned',
+      shiftTime: '',
+      autoSelectedShiftId: null,
+    };
+  }
+
+  const localParts = getLocalNowParts(timezone, clockInDate);
+  const { results: schedRows } = await db
+    .prepare(
+      'SELECT schedule_date, entry_type, shift_id FROM schedules WHERE user_id = ? AND schedule_date IN (?, ?, ?)'
+    )
+    .bind(
+      userId,
+      addDays(localParts.dateStr, -1),
+      localParts.dateStr,
+      addDays(localParts.dateStr, 1)
+    )
+    .all();
+
+  const scheduledByDate = {};
+  for (const r of schedRows || []) {
+    scheduledByDate[r.schedule_date] = r;
+  }
+
+  const auto = autoSelectShift(activeShifts, timezone, clockInDate, scheduledByDate);
+  if (!auto?.shift) {
+    return {
+      shiftId: null,
+      shiftName: 'Unassigned',
+      shiftTime: '',
+      autoSelectedShiftId: null,
+    };
+  }
+
+  return {
+    shiftId: auto.shift.id,
+    shiftName: auto.shift.name,
+    shiftTime: `${auto.shift.start_time} - ${auto.shift.end_time}`,
+    autoSelectedShiftId: auto.shift.id,
+  };
 }

@@ -2,6 +2,7 @@ import {
   apiGet,
   apiPost,
   escapeHtml,
+  formatHHMM12,
   getNowPartsClient,
   openModal,
   showToast,
@@ -116,8 +117,8 @@ export async function renderScheduleView(container, state) {
                     `<span class="shift-chip" style="background:${escapeHtml(
                       sh.color
                     )};">${escapeHtml(sh.code || sh.name)}: ${escapeHtml(sh.name)} (${escapeHtml(
-                      sh.start_time
-                    )}-${escapeHtml(sh.end_time)})</span>`
+                      formatHHMM12(sh.start_time)
+                    )} – ${escapeHtml(formatHHMM12(sh.end_time))})</span>`
                 )
                 .join('')}
               <span class="badge badge-off">OFF = Off Day</span>
@@ -180,8 +181,8 @@ export async function renderScheduleView(container, state) {
                                       (entry.shift_name || 'S').slice(0, 2).toUpperCase()
                                   );
                                   title += ` · ${entry.shift_name || 'Shift'} (${
-                                    entry.start_time || ''
-                                  }-${entry.end_time || ''})`;
+                                    entry.start_time ? formatHHMM12(entry.start_time) : ''
+                                  } – ${entry.end_time ? formatHHMM12(entry.end_time) : ''})`;
                                 }
                               } else if (!isAdmin) {
                                 text = '·';
@@ -365,8 +366,8 @@ export async function renderScheduleView(container, state) {
                 .map(
                   (s) =>
                     `<option value="${s.id}">${escapeHtml(s.name)} (${escapeHtml(
-                      s.start_time
-                    )} - ${escapeHtml(s.end_time)})</option>`
+                      formatHHMM12(s.start_time)
+                    )} – ${escapeHtml(formatHHMM12(s.end_time))})</option>`
                 )
                 .join('')}
             </select>
@@ -454,8 +455,8 @@ export async function renderScheduleView(container, state) {
                       Number(existing.shift_id) === Number(s.id)
                         ? 'selected'
                         : ''
-                    }>${escapeHtml(s.name)} (${escapeHtml(s.start_time)} - ${escapeHtml(
-                      s.end_time
+                    }>${escapeHtml(s.name)} (${escapeHtml(formatHHMM12(s.start_time))} – ${escapeHtml(
+                      formatHHMM12(s.end_time)
                     )})</option>`
                 )
                 .join('')}

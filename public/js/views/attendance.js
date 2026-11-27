@@ -6,10 +6,13 @@ import {
   escapeHtml,
   formatDateTimeInputInZone,
   formatDuration,
+  formatHHMM12,
+  formatShiftRange12,
   formatTimeInZone,
   getNowPartsClient,
   localInputToIsoUtc,
   openModal,
+  previewAutoShiftClient,
   showToast,
 } from '../api.js';
 
@@ -104,8 +107,8 @@ export async function renderAttendanceView(container, state, registerTicker) {
       } else {
         schedBannerHtml = `<div class="alert alert-success"><span><strong>Today’s Schedule:</strong> ${escapeHtml(
           todaySched.shift_name || 'Shift'
-        )} <span class="mono">(${escapeHtml(todaySched.start_time)} - ${escapeHtml(
-          todaySched.end_time
+        )} <span class="mono">(${escapeHtml(formatHHMM12(todaySched.start_time))} – ${escapeHtml(
+          formatHHMM12(todaySched.end_time)
         )})</span></span></div>`;
       }
     }
@@ -166,7 +169,9 @@ export async function renderAttendanceView(container, state, registerTicker) {
                             ${escapeHtml(auto.shift_name)}
                           </span>
                           <span class="mono" style="margin-left:8px; font-size:13px;">
-                            ${escapeHtml(auto.start_time)} – ${escapeHtml(auto.end_time)}
+                            ${escapeHtml(formatHHMM12(auto.start_time))} – ${escapeHtml(
+                          formatHHMM12(auto.end_time)
+                        )}
                           </span>
                         </div>
                         <span class="badge" style="background:rgba(255,255,255,0.2); color:#fff;">
@@ -234,7 +239,9 @@ export async function renderAttendanceView(container, state, registerTicker) {
                           <div style="font-size:12px; font-weight:700; color:var(--primary); text-transform:uppercase;">Currently On Duty</div>
                           <div style="font-size:16px; font-weight:700; margin-top:2px;">
                             ${escapeHtml(openLog.shift_name_snapshot)}
-                            <span class="mono text-muted">(${escapeHtml(openLog.shift_time_snapshot)})</span>
+                            <span class="mono text-muted">(${escapeHtml(
+                              formatShiftRange12(openLog.shift_time_snapshot)
+                            )})</span>
                           </div>
                         </div>
                         <span class="badge badge-active">On Duty</span>
@@ -258,22 +265,23 @@ export async function renderAttendanceView(container, state, registerTicker) {
                       ${
                         canOverride && shifts.length > 0
                           ? `<div class="form-group">
-                              <label for="clock-shift-select">Shift Selection (Auto-selected by time)</label>
+                              <label for="clock-shift-select">Shift Selection (leave on Auto to match current time)</label>
                               <select id="clock-shift-select">
+                                <option value="" selected>
+                                  ★ Auto by time${
+                                    auto
+                                      ? ` (${escapeHtml(auto.shift_name)} · ${escapeHtml(
+                                          formatHHMM12(auto.start_time)
+                                        )} – ${escapeHtml(formatHHMM12(auto.end_time))})`
+                                      : ''
+                                  }
+                                </option>
                                 ${shifts
                                   .map(
                                     (sh) =>
-                                      `<option value="${sh.id}" ${
-                                        auto && Number(sh.id) === Number(auto.shift_id)
-                                          ? 'selected'
-                                          : ''
-                                      }>${escapeHtml(sh.name)} (${escapeHtml(
-                                        sh.start_time
-                                      )} - ${escapeHtml(sh.end_time)})${
-                                        auto && Number(sh.id) === Number(auto.shift_id)
-                                          ? ' ★ Auto'
-                                          : ''
-                                      }</option>`
+                                      `<option value="${sh.id}">${escapeHtml(sh.name)} (${escapeHtml(
+                                        formatHHMM12(sh.start_time)
+                                      )} – ${escapeHtml(formatHHMM12(sh.end_time))})</option>`
                                   )
                                   .join('')}
                               </select>
@@ -340,7 +348,7 @@ export async function renderAttendanceView(container, state, registerTicker) {
                                 ${escapeHtml(row.shift_name_snapshot)}
                               </span>
                               <div class="mono text-muted" style="margin-top:2px;">${escapeHtml(
-                                row.shift_time_snapshot
+                                formatShiftRange12(row.shift_time_snapshot)
                               )}</div>
                             </td>
                             <td>
@@ -459,7 +467,9 @@ export async function renderAttendanceView(container, state, registerTicker) {
                     )};">
                       <div class="flex-between">
                         <strong>${escapeHtml(sc.shift_name)}</strong>
-                        <span class="mono text-muted">${escapeHtml(sc.shift_time)}</span>
+                        <span class="mono text-muted">${escapeHtml(
+                          formatShiftRange12(sc.shift_time)
+                        )}</span>
                       </div>
                       <div class="kpi-value mono" style="font-size:22px; margin-top:6px;">
                         ${sc.duty_count} duties
@@ -573,8 +583,8 @@ export async function renderAttendanceView(container, state, registerTicker) {
                         )};">
                           ${escapeHtml(sh.shift_name)}
                         </span>
-                        <span class="mono text-muted" style="min-width:95px;">${escapeHtml(
-                          sh.shift_time
+                        <span class="mono text-muted" style="min-width:135px;">${escapeHtml(
+                          formatShiftRange12(sh.shift_time)
                         )}</span>
                         ${sh.staff
                           .map(
@@ -645,7 +655,7 @@ export async function renderAttendanceView(container, state, registerTicker) {
                               log.shift_color || '#475569'
                             )};">${escapeHtml(log.shift_name_snapshot)}</span>
                             <div class="mono text-muted">${escapeHtml(
-                              log.shift_time_snapshot
+                              formatShiftRange12(log.shift_time_snapshot)
                             )}</div>
                           </td>
                           <td class="mono">${escapeHtml(
@@ -718,8 +728,12 @@ export async function renderAttendanceView(container, state, registerTicker) {
     const clockInBtn = document.getElementById('btn-clock-in');
     if (shiftSel && clockInBtn) {
       shiftSel.onchange = () => {
-        const label = shiftSel.options[shiftSel.selectedIndex]?.textContent?.split(' (')[0];
-        clockInBtn.textContent = `Clock In — ${label || ''}`;
+        if (!shiftSel.value) {
+          clockInBtn.textContent = `Clock In${auto ? ` — ${auto.shift_name}` : ''}`;
+        } else {
+          const label = shiftSel.options[shiftSel.selectedIndex]?.textContent?.split(' (')[0];
+          clockInBtn.textContent = `Clock In — ${label || ''}`;
+        }
       };
     }
 
@@ -728,7 +742,8 @@ export async function renderAttendanceView(container, state, registerTicker) {
         clockInBtn.disabled = true;
         try {
           const note = document.getElementById('clock-note-input')?.value || '';
-          const shiftId = shiftSel ? Number(shiftSel.value) : auto?.shift_id;
+          const shiftId =
+            shiftSel && shiftSel.value ? Number(shiftSel.value) : null;
           await apiPost('/api/attendance/clock-in', {
             user_id: isAdmin ? Number(selectedUserId) : undefined,
             shift_id: shiftId,
@@ -809,7 +824,7 @@ export async function renderAttendanceView(container, state, registerTicker) {
         l.duty_date,
         l.user_name,
         l.shift_name_snapshot,
-        l.shift_time_snapshot,
+        formatShiftRange12(l.shift_time_snapshot),
         formatTimeInZone(l.clock_in_at, tz),
         l.clock_out_at ? formatTimeInZone(l.clock_out_at, tz) : 'On Duty',
         l.duration_minutes ?? '',
@@ -863,7 +878,7 @@ export async function renderAttendanceView(container, state, registerTicker) {
       const defDate = existingLog?.duty_date || today;
       const defIn = existingLog?.clock_in_at
         ? formatDateTimeInputInZone(existingLog.clock_in_at, tz)
-        : `${defDate}T08:00`;
+        : formatDateTimeInputInZone(new Date().toISOString(), tz);
       const defOut = existingLog?.clock_out_at
         ? formatDateTimeInputInZone(existingLog.clock_out_at, tz)
         : '';
@@ -888,19 +903,20 @@ export async function renderAttendanceView(container, state, registerTicker) {
             </div>
             <div class="form-group">
               <label>Shift</label>
-              <select name="shift_id">
-                <option value="">-- Custom / Unassigned --</option>
+              <select name="shift_id" id="modal-shift-select">
+                <option value="" ${!isEdit || !existingLog?.shift_id ? 'selected' : ''}>★ Auto-select by clock-in time</option>
                 ${allShifts
                   .map(
                     (s) =>
                       `<option value="${s.id}" ${
-                        Number(existingLog?.shift_id) === Number(s.id) ? 'selected' : ''
-                      }>${escapeHtml(s.name)} (${escapeHtml(s.start_time)}-${escapeHtml(
-                        s.end_time
+                        isEdit && Number(existingLog?.shift_id) === Number(s.id) ? 'selected' : ''
+                      }>${escapeHtml(s.name)} (${escapeHtml(formatHHMM12(s.start_time))} – ${escapeHtml(
+                        formatHHMM12(s.end_time)
                       )})</option>`
                   )
                   .join('')}
               </select>
+              <p class="text-muted" id="modal-auto-shift-hint" style="margin-top:4px;"></p>
             </div>
           </div>
           <div class="form-group">
@@ -910,7 +926,7 @@ export async function renderAttendanceView(container, state, registerTicker) {
           <div class="form-row">
             <div class="form-group">
               <label>Clock In (${escapeHtml(tz)})</label>
-              <input type="datetime-local" name="clock_in_local" value="${escapeHtml(defIn)}" required />
+              <input type="datetime-local" name="clock_in_local" id="modal-clock-in-input" value="${escapeHtml(defIn)}" required />
             </div>
             <div class="form-group">
               <label>Clock Out (leave blank if still on duty)</label>
@@ -931,6 +947,24 @@ export async function renderAttendanceView(container, state, registerTicker) {
       `,
         (bodyEl, close) => {
           const form = bodyEl.querySelector('#manual-log-form');
+          const modalShiftSel = bodyEl.querySelector('#modal-shift-select');
+          const modalClockIn = bodyEl.querySelector('#modal-clock-in-input');
+          const hintEl = bodyEl.querySelector('#modal-auto-shift-hint');
+
+          const updateAutoHint = () => {
+            if (!modalShiftSel.value) {
+              const matched = previewAutoShiftClient(allShifts, modalClockIn.value);
+              hintEl.textContent = matched
+                ? `Auto-selects: ${matched.name} (${formatHHMM12(matched.start_time)} – ${formatHHMM12(matched.end_time)})`
+                : 'No active shifts configured.';
+            } else {
+              hintEl.textContent = '';
+            }
+          };
+          modalShiftSel.onchange = updateAutoHint;
+          modalClockIn.oninput = updateAutoHint;
+          updateAutoHint();
+
           form.onsubmit = async (e) => {
             e.preventDefault();
             const fd = new FormData(form);

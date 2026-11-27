@@ -87,16 +87,81 @@ export function formatDuration(minutes) {
   return `${h}h ${String(rem).padStart(2, '0')}m`;
 }
 
+export function formatHHMM12(hhmm) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec((hhmm || '').trim());
+  if (!match) return hhmm || '';
+  let h = Number(match[1]);
+  const m = match[2];
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${h}:${m} ${suffix}`;
+}
+
+export function formatShiftRange12(rangeStr) {
+  if (!rangeStr) return '';
+  const parts = String(rangeStr).split(/\s*[-–]\s*/);
+  if (parts.length === 2) {
+    return `${formatHHMM12(parts[0])} – ${formatHHMM12(parts[1])}`;
+  }
+  return formatHHMM12(rangeStr);
+}
+
+export function previewAutoShiftClient(shifts, localDateTimeValue) {
+  const active = (shifts || []).filter((s) => Number(s.is_active) === 1);
+  if (!active.length || !localDateTimeValue) return null;
+  const match = /T(\d{2}):(\d{2})$/.exec(localDateTimeValue);
+  if (!match) return null;
+  const nowMin = Number(match[1]) * 60 + Number(match[2]);
+
+  const toMin = (str) => {
+    const m = /^(\d{2}):(\d{2})$/.exec(str || '');
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  };
+
+  const candidates = [];
+  for (const s of active) {
+    const startMin = toMin(s.start_time);
+    const endMin = toMin(s.end_time);
+    if (startMin === null || endMin === null) continue;
+    const early = Math.max(0, Number(s.early_minutes ?? 60));
+    const isOvernight = endMin <= startMin;
+    const dur = isOvernight ? 1440 - startMin + endMin : endMin - startMin;
+
+    candidates.push({ shift: s, coreStart: startMin, coreEnd: startMin + dur, winStart: startMin - early });
+    if (isOvernight) {
+      candidates.push({ shift: s, coreStart: startMin - 1440, coreEnd: startMin - 1440 + dur, winStart: startMin - 1440 - early });
+    }
+    if (startMin - early < 0) {
+      candidates.push({ shift: s, coreStart: startMin + 1440, coreEnd: startMin + 1440 + dur, winStart: startMin + 1440 - early });
+    }
+  }
+
+  const core = candidates
+    .filter((c) => nowMin >= c.coreStart && nowMin < c.coreEnd)
+    .sort((a, b) => b.coreStart - a.coreStart);
+  if (core.length) return core[0].shift;
+
+  const early = candidates
+    .filter((c) => nowMin >= c.winStart && nowMin < c.coreStart)
+    .sort((a, b) => a.coreStart - b.coreStart);
+  if (early.length) return early[0].shift;
+
+  const upcoming = candidates
+    .filter((c) => c.coreStart >= nowMin)
+    .sort((a, b) => a.coreStart - b.coreStart);
+  return (upcoming[0] || candidates[0])?.shift || null;
+}
+
 export function formatTimeInZone(isoStr, timezone = 'UTC') {
   if (!isoStr) return '—';
   const dt = new Date(isoStr);
   if (Number.isNaN(dt.getTime())) return '—';
   try {
-    return new Intl.DateTimeFormat('en-GB', {
+    return new Intl.DateTimeFormat('en-US', {
       timeZone: timezone,
-      hour: '2-digit',
+      hour: 'numeric',
       minute: '2-digit',
-      hourCycle: 'h23',
+      hour12: true,
     }).format(dt);
   } catch {
     return dt.toISOString().slice(11, 16);
@@ -129,22 +194,20 @@ export function formatDateTimeInputInZone(isoStr, timezone = 'UTC') {
 
 export function getNowPartsClient(timezone = 'UTC', date = new Date()) {
   try {
-    const fmt = new Intl.DateTimeFormat('en-CA', {
+    const dateFmt = new Intl.DateTimeFormat('en-CA', {
       timeZone: timezone,
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
-      hour: '2-digit',
+    });
+    const dateStr = dateFmt.format(date);
+    const timeWithSec = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      hour: 'numeric',
       minute: '2-digit',
       second: '2-digit',
-      hourCycle: 'h23',
-    });
-    const parts = {};
-    for (const p of fmt.formatToParts(date)) {
-      if (p.type !== 'literal') parts[p.type] = p.value;
-    }
-    const dateStr = `${parts.year}-${parts.month}-${parts.day}`;
-    const timeWithSec = `${parts.hour}:${parts.minute}:${parts.second}`;
+      hour12: true,
+    }).format(date);
     const niceDate = new Intl.DateTimeFormat('en-US', {
       timeZone: timezone,
       weekday: 'long',

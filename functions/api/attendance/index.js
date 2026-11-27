@@ -4,6 +4,7 @@ import {
   readJsonBody,
   requireAdmin,
   requireAuth,
+  resolveManualOrAutoShift,
 } from '../../_lib/db.js';
 import { getLocalNowParts, isValidDateStr } from '../../_lib/time.js';
 
@@ -267,16 +268,14 @@ export async function onRequestPost(context) {
     .first();
   if (!user) return errorJson('User not found', 404);
 
-  let shiftName = body.shift_name_snapshot || 'Custom Duty';
-  let shiftTime = '';
-  if (shiftId) {
-    const sh = await context.env.DB.prepare('SELECT * FROM shifts WHERE id = ?')
-      .bind(shiftId)
-      .first();
-    if (!sh) return errorJson('Shift not found', 404);
-    shiftName = sh.name;
-    shiftTime = `${sh.start_time} - ${sh.end_time}`;
-  }
+  const tz = context.data.settings.timezone || 'UTC';
+  const resolved = await resolveManualOrAutoShift(
+    context.env.DB,
+    tz,
+    userId,
+    shiftId,
+    new Date(clockInAt)
+  );
 
   let durationMinutes = null;
   if (clockOutAt) {
@@ -291,13 +290,14 @@ export async function onRequestPost(context) {
        user_id, shift_id, shift_name_snapshot, shift_time_snapshot,
        auto_selected_shift_id, duty_date, clock_in_at, clock_out_at,
        duration_minutes, status, notes, created_by_role, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 'admin', ?, ?)`
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'admin', ?, ?)`
   )
     .bind(
       userId,
-      shiftId,
-      shiftName,
-      shiftTime,
+      resolved.shiftId,
+      resolved.shiftName,
+      resolved.shiftTime,
+      resolved.autoSelectedShiftId,
       dutyDate,
       new Date(clockInAt).toISOString(),
       clockOutAt ? new Date(clockOutAt).toISOString() : null,
