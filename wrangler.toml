@@ -5,7 +5,7 @@ pages_build_output_dir = "public"
 [vars]
 DEFAULT_TIMEZONE = "Asia/Dhaka"
 
-# Bind your D1 database in Cloudflare Pages Dashboard -> Settings -> Bindings:
-#   Variable name: DB
-#   D1 database:   <your D1 database>
-# Tables, default settings, and initial admin are auto-created on first request.
+[[d1_databases]]
+binding = "DB"
+database_name = "wildroot-attendance-db"
+database_id = "b3278375-5ee5-407b-8d2e-695b8bb111ad"
