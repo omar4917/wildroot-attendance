@@ -5,7 +5,6 @@ import {
   renderUsersView,
 } from './views/admin.js';
 import { renderAttendanceView } from './views/attendance.js';
-import { renderCounterView } from './views/counter.js';
 import { renderScheduleView } from './views/schedule.js';
 
 const appEl = document.getElementById('app');
@@ -216,7 +215,6 @@ async function renderShell() {
   const tabs = isAdmin
     ? [
         { id: 'attendance', label: 'Attendance' },
-        { id: 'counter', label: 'Counter & Duty Log' },
         { id: 'schedule', label: '1-Month Schedule' },
         { id: 'shifts', label: 'Shifts' },
         { id: 'users', label: 'Users' },
@@ -224,7 +222,6 @@ async function renderShell() {
       ]
     : [
         { id: 'attendance', label: 'Attendance' },
-        { id: 'counter', label: 'Counter & Duty Log' },
         { id: 'schedule', label: '1-Month Schedule' },
       ];
 
@@ -318,8 +315,6 @@ async function renderActiveView() {
   try {
     if (state.activeTab === 'attendance') {
       await renderAttendanceView(viewRoot, state, registerTicker);
-    } else if (state.activeTab === 'counter') {
-      await renderCounterView(viewRoot, state);
     } else if (state.activeTab === 'schedule') {
       await renderScheduleView(viewRoot, state);
     } else if (state.activeTab === 'shifts') {

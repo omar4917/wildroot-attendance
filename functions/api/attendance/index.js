@@ -246,7 +246,7 @@ export async function onRequestPost(context) {
   const clockOutAt = body.clock_out_at || null;
   const status = ['on_time', 'late', 'manual', 'absent'].includes(body.status)
     ? body.status
-    : 'manual';
+    : 'on_time';
   const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 250) : '';
 
   if (!Number.isInteger(userId) || userId <= 0) {

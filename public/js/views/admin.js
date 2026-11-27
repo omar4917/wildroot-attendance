@@ -68,7 +68,6 @@ export async function renderShiftsView(container) {
                       <th>Code</th>
                       <th>Time Window</th>
                       <th>Early Auto-Select</th>
-                      <th>Late Grace</th>
                       <th>Status</th>
                       <th>Actions</th>
                     </tr>
@@ -92,7 +91,6 @@ export async function renderShiftsView(container) {
                             : ''
                         }</td>
                         <td class="mono">${sh.early_minutes} min before</td>
-                        <td class="mono">${sh.grace_minutes} min after</td>
                         <td>
                           <span class="badge ${
                             Number(sh.is_active) === 1 ? 'badge-active' : 'badge-inactive'
@@ -182,15 +180,9 @@ export async function renderShiftsView(container) {
               <input type="time" name="end_time" value="${escapeHtml(existing?.end_time || '16:00')}" required />
             </div>
           </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label>Early Auto-Select Window (min)</label>
-              <input type="number" name="early_minutes" min="0" max="360" value="${existing?.early_minutes ?? 60}" required />
-            </div>
-            <div class="form-group">
-              <label>Late Grace Period (min)</label>
-              <input type="number" name="grace_minutes" min="0" max="240" value="${existing?.grace_minutes ?? 15}" required />
-            </div>
+          <div class="form-group">
+            <label>Early Auto-Select Window (min before shift start)</label>
+            <input type="number" name="early_minutes" min="0" max="360" value="${existing?.early_minutes ?? 60}" required />
           </div>
           <div class="form-row">
             <div class="form-group">
@@ -225,7 +217,7 @@ export async function renderShiftsView(container) {
               start_time: fd.get('start_time'),
               end_time: fd.get('end_time'),
               early_minutes: Number(fd.get('early_minutes')),
-              grace_minutes: Number(fd.get('grace_minutes')),
+              grace_minutes: existing?.grace_minutes ?? 15,
               color: fd.get('color'),
               sort_order: Number(fd.get('sort_order')),
               is_active: fd.get('is_active') === 'on',
@@ -452,19 +444,11 @@ export async function renderSettingsView(container, state, onSettingsUpdated) {
               required
             />
           </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label>Default Early Window (min)</label>
-              <input type="number" name="auto_shift_early_minutes" min="0" max="360" value="${
-                s.auto_shift_early_minutes
-              }" required />
-            </div>
-            <div class="form-group">
-              <label>Default Late Grace (min)</label>
-              <input type="number" name="late_grace_minutes" min="0" max="240" value="${
-                s.late_grace_minutes
-              }" required />
-            </div>
+          <div class="form-group">
+            <label>Default Early Auto-Select Window (min)</label>
+            <input type="number" name="auto_shift_early_minutes" min="0" max="360" value="${
+              s.auto_shift_early_minutes
+            }" required />
           </div>
           <div class="form-group">
             <label style="display:flex; align-items:center; gap:8px;">
@@ -526,7 +510,6 @@ export async function renderSettingsView(container, state, onSettingsUpdated) {
         site_name: fd.get('site_name'),
         timezone: fd.get('timezone'),
         auto_shift_early_minutes: Number(fd.get('auto_shift_early_minutes')),
-        late_grace_minutes: Number(fd.get('late_grace_minutes')),
         allow_manual_shift_override: fd.get('allow_manual_shift_override') === 'on',
       });
       state.settings = res.settings;

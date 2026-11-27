@@ -46,15 +46,28 @@ export async function onRequestPut(context) {
     return errorJson('Invalid clock_out_at timestamp', 400);
   }
 
+  const user = await context.env.DB.prepare('SELECT id FROM users WHERE id = ?')
+    .bind(userId)
+    .first();
+  if (!user) return errorJson('User not found', 404);
+
   let shiftName = existing.shift_name_snapshot;
   let shiftTime = existing.shift_time_snapshot;
-  if (shiftId !== existing.shift_id && shiftId) {
-    const sh = await context.env.DB.prepare('SELECT * FROM shifts WHERE id = ?')
-      .bind(shiftId)
-      .first();
-    if (!sh) return errorJson('Shift not found', 404);
-    shiftName = sh.name;
-    shiftTime = `${sh.start_time} - ${sh.end_time}`;
+  if (body.shift_id !== undefined) {
+    if (shiftId) {
+      const sh = await context.env.DB.prepare('SELECT * FROM shifts WHERE id = ?')
+        .bind(shiftId)
+        .first();
+      if (!sh) return errorJson('Shift not found', 404);
+      shiftName = sh.name;
+      shiftTime = `${sh.start_time} - ${sh.end_time}`;
+    } else {
+      shiftName =
+        typeof body.shift_name_snapshot === 'string' && body.shift_name_snapshot.trim()
+          ? body.shift_name_snapshot.trim()
+          : 'Custom Duty';
+      shiftTime = '';
+    }
   }
 
   let durationMinutes = null;
