@@ -6,7 +6,11 @@ import {
   requireAuth,
   resolveManualOrAutoShift,
 } from '../../_lib/db.js';
-import { getLocalNowParts, isValidDateStr } from '../../_lib/time.js';
+import {
+  getLocalNowParts,
+  isValidDateStr,
+  sumMergedIntervalsMinutes,
+} from '../../_lib/time.js';
 
 export async function onRequestGet(context) {
   const denied = requireAuth(context);
@@ -100,17 +104,27 @@ export async function onRequestGet(context) {
     });
   }
 
-  let totalMinutes = 0;
+  const userIntervalsMap = new Map();
   let onTimeCount = 0;
   let lateCount = 0;
   let activeCount = 0;
 
   for (const log of logs) {
     const mins = Number(log.duration_minutes || 0);
-    totalMinutes += mins;
     if (log.status === 'on_time') onTimeCount += 1;
     if (log.status === 'late') lateCount += 1;
     if (!log.clock_out_at) activeCount += 1;
+
+    if (log.status !== 'absent' && log.clock_out_at) {
+      const startMs = Date.parse(log.clock_in_at);
+      const endMs = Date.parse(log.clock_out_at);
+      if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
+        if (!userIntervalsMap.has(log.user_id)) {
+          userIntervalsMap.set(log.user_id, []);
+        }
+        userIntervalsMap.get(log.user_id).push([startMs, endMs]);
+      }
+    }
 
     const shiftKey = log.shift_id ? String(log.shift_id) : `snap:${log.shift_name_snapshot}`;
     const shiftLabel = log.shift_name_snapshot || 'Unassigned';
@@ -134,7 +148,6 @@ export async function onRequestGet(context) {
     const uc = userCounterMap.get(log.user_id);
     if (log.status !== 'absent') {
       uc.total_duties += 1;
-      uc.total_minutes += mins;
     }
     if (log.status === 'on_time') uc.on_time_count += 1;
     else if (log.status === 'late') uc.late_count += 1;
@@ -198,6 +211,13 @@ export async function onRequestGet(context) {
       duration_minutes: log.duration_minutes,
       status: log.status,
     });
+  }
+
+  let totalMinutes = 0;
+  for (const uc of userCounterMap.values()) {
+    const mergedMins = sumMergedIntervalsMinutes(userIntervalsMap.get(uc.user_id) || []);
+    uc.total_minutes = mergedMins;
+    totalMinutes += mergedMins;
   }
 
   const userCounters = Array.from(userCounterMap.values()).sort((a, b) =>
@@ -285,6 +305,30 @@ export async function onRequestPost(context) {
   }
 
   const nowIso = new Date().toISOString();
+  const clockInIso = new Date(clockInAt).toISOString();
+
+  // If creating an open entry (no clock_out_at), close any earlier open entry for this user at clockInIso
+  if (!clockOutAt) {
+    const openPrev = await context.env.DB.prepare(
+      'SELECT id, clock_in_at FROM attendance_logs WHERE user_id = ? AND clock_out_at IS NULL ORDER BY clock_in_at DESC LIMIT 1'
+    )
+      .bind(userId)
+      .first();
+
+    if (openPrev) {
+      const prevInMs = Date.parse(openPrev.clock_in_at);
+      const newInMs = Date.parse(clockInIso);
+      if (Number.isFinite(prevInMs) && newInMs > prevInMs) {
+        const prevMins = Math.round((newInMs - prevInMs) / 60000);
+        await context.env.DB.prepare(
+          'UPDATE attendance_logs SET clock_out_at = ?, duration_minutes = ?, updated_at = ? WHERE id = ?'
+        )
+          .bind(clockInIso, prevMins, nowIso, openPrev.id)
+          .run();
+      }
+    }
+  }
+
   const res = await context.env.DB.prepare(
     `INSERT INTO attendance_logs (
        user_id, shift_id, shift_name_snapshot, shift_time_snapshot,
@@ -299,7 +343,7 @@ export async function onRequestPost(context) {
       resolved.shiftTime,
       resolved.autoSelectedShiftId,
       dutyDate,
-      new Date(clockInAt).toISOString(),
+      clockInIso,
       clockOutAt ? new Date(clockOutAt).toISOString() : null,
       durationMinutes,
       status,

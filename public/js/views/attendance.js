@@ -8,7 +8,9 @@ import {
   formatDuration,
   formatHHMM12,
   formatShiftRange12,
+  formatShortDateInZone,
   formatTimeInZone,
+  getDateStrInZone,
   getNowPartsClient,
   localInputToIsoUtc,
   openModal,
@@ -256,9 +258,20 @@ export async function renderAttendanceView(container, state, registerTicker) {
                         <label for="clock-note-input">Clock-Out Note (optional)</label>
                         <input type="text" id="clock-note-input" placeholder="Optional handover or duty note" />
                       </div>
-                      <button type="button" id="btn-clock-out" class="btn btn-danger btn-lg btn-block">
-                        Clock Out Now
-                      </button>
+                      <div class="stack-sm">
+                        <button type="button" id="btn-clock-out" class="btn btn-danger btn-lg btn-block">
+                          Clock Out Now
+                        </button>
+                        ${
+                          auto && Number(auto.shift_id) !== Number(openLog.shift_id)
+                            ? `<button type="button" id="btn-switch-shift" class="btn btn-secondary btn-block">
+                                Switch to ${escapeHtml(auto.shift_name)} (${escapeHtml(
+                                formatHHMM12(auto.start_time)
+                              )} – ${escapeHtml(formatHHMM12(auto.end_time))})
+                              </button>`
+                            : ''
+                        }
+                      </div>
                     </div>`
                   : targetUser
                   ? `<div class="stack-sm">
@@ -663,7 +676,13 @@ export async function renderAttendanceView(container, state, registerTicker) {
                           )}</td>
                           <td class="mono">${
                             log.clock_out_at
-                              ? escapeHtml(formatTimeInZone(log.clock_out_at, tz))
+                              ? `${escapeHtml(formatTimeInZone(log.clock_out_at, tz))}${
+                                  getDateStrInZone(log.clock_out_at, tz) !== log.duty_date
+                                    ? `<div class="text-muted">${escapeHtml(
+                                        formatShortDateInZone(log.clock_out_at, tz)
+                                      )}</div>`
+                                    : ''
+                                }`
                               : '<span class="badge badge-active">On Duty</span>'
                           }</td>
                           <td class="mono">${formatDuration(log.duration_minutes)}</td>
@@ -773,6 +792,27 @@ export async function renderAttendanceView(container, state, registerTicker) {
         } catch (err) {
           showToast(err.message, 'error');
           clockOutBtn.disabled = false;
+        }
+      };
+    }
+
+    const switchShiftBtn = document.getElementById('btn-switch-shift');
+    if (switchShiftBtn && auto) {
+      switchShiftBtn.onclick = async () => {
+        switchShiftBtn.disabled = true;
+        try {
+          const note = document.getElementById('clock-note-input')?.value || '';
+          await apiPost('/api/attendance/clock-in', {
+            user_id: isAdmin ? Number(selectedUserId) : undefined,
+            shift_id: auto.shift_id,
+            switch_shift: true,
+            notes: note,
+          });
+          showToast(`Switched to ${auto.shift_name}`, 'success');
+          await loadAndRender();
+        } catch (err) {
+          showToast(err.message, 'error');
+          switchShiftBtn.disabled = false;
         }
       };
     }

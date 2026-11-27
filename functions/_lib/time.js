@@ -259,3 +259,67 @@ export function evaluateShiftTiming(shift, timezone, clockInDate = new Date()) {
     status: isLate ? 'late' : 'on_time',
   };
 }
+
+export function localDateTimeToUtcMs(dateStr, hhmm, timezone = 'UTC') {
+  if (!isValidDateStr(dateStr) || parseHHMM(hhmm) === null) return null;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const [hh, mm] = hhmm.split(':').map(Number);
+  const tz = isValidTimeZone(timezone) ? timezone : 'UTC';
+  const utcGuess = Date.UTC(y, m - 1, d, hh, mm, 0);
+
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  const parts = {};
+  for (const p of fmt.formatToParts(new Date(utcGuess))) {
+    if (p.type !== 'literal') parts[p.type] = p.value;
+  }
+  const tzAsUtc = Date.UTC(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+    Number(parts.hour),
+    Number(parts.minute),
+    0
+  );
+  return utcGuess - (tzAsUtc - utcGuess);
+}
+
+export function getShiftScheduledEndMs(shift, dutyDateStr, timezone = 'UTC') {
+  if (!shift || !dutyDateStr) return null;
+  const startMin = parseHHMM(shift.start_time);
+  const endMin = parseHHMM(shift.end_time);
+  if (startMin === null || endMin === null) return null;
+  const endDateStr = endMin <= startMin ? addDays(dutyDateStr, 1) : dutyDateStr;
+  return localDateTimeToUtcMs(endDateStr, shift.end_time, timezone);
+}
+
+export function sumMergedIntervalsMinutes(intervals) {
+  if (!intervals || intervals.length === 0) return 0;
+  const valid = intervals.filter(
+    ([s, e]) => Number.isFinite(s) && Number.isFinite(e) && e >= s
+  );
+  if (valid.length === 0) return 0;
+
+  valid.sort((a, b) => a[0] - b[0]);
+  let totalMs = 0;
+  let [curStart, curEnd] = valid[0];
+  for (let i = 1; i < valid.length; i++) {
+    const [s, e] = valid[i];
+    if (s <= curEnd) {
+      curEnd = Math.max(curEnd, e);
+    } else {
+      totalMs += curEnd - curStart;
+      curStart = s;
+      curEnd = e;
+    }
+  }
+  totalMs += curEnd - curStart;
+  return Math.round(totalMs / 60000);
+}

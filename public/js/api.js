@@ -168,6 +168,37 @@ export function formatTimeInZone(isoStr, timezone = 'UTC') {
   }
 }
 
+export function getDateStrInZone(isoStr, timezone = 'UTC') {
+  if (!isoStr) return '';
+  const dt = new Date(isoStr);
+  if (Number.isNaN(dt.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(dt);
+  } catch {
+    return dt.toISOString().slice(0, 10);
+  }
+}
+
+export function formatShortDateInZone(isoStr, timezone = 'UTC') {
+  if (!isoStr) return '';
+  const dt = new Date(isoStr);
+  if (Number.isNaN(dt.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      month: 'short',
+      day: 'numeric',
+    }).format(dt);
+  } catch {
+    return dt.toISOString().slice(5, 10);
+  }
+}
+
 export function formatDateTimeInputInZone(isoStr, timezone = 'UTC') {
   if (!isoStr) return '';
   const dt = new Date(isoStr);

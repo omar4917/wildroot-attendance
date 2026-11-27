@@ -4,6 +4,7 @@ import {
   autoSelectShift,
   evaluateShiftTiming,
   getLocalNowParts,
+  getShiftScheduledEndMs,
 } from '../../_lib/time.js';
 
 export async function onRequestPost(context) {
@@ -30,13 +31,15 @@ export async function onRequestPost(context) {
   }
 
   const existingOpen = await context.env.DB.prepare(
-    'SELECT id, shift_name_snapshot, clock_in_at FROM attendance_logs WHERE user_id = ? AND clock_out_at IS NULL LIMIT 1'
+    'SELECT * FROM attendance_logs WHERE user_id = ? AND clock_out_at IS NULL ORDER BY clock_in_at DESC LIMIT 1'
   )
     .bind(targetUserId)
     .first();
-  if (existingOpen) {
+
+  const switchShift = Boolean(body.switch_shift);
+  if (existingOpen && !switchShift) {
     return errorJson(
-      `${user.name} is already clocked in (${existingOpen.shift_name_snapshot}). Clock out first.`,
+      `${user.name} is already clocked in (${existingOpen.shift_name_snapshot}). Clock out first or switch shift.`,
       409
     );
   }
@@ -100,6 +103,48 @@ export async function onRequestPost(context) {
 
   const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 250) : '';
   const nowIso = nowDate.toISOString();
+  let newClockInDate = nowDate;
+
+  // If switching directly from an active earlier shift, close the earlier shift cleanly
+  // at its scheduled end (if already passed) or now, and start the new shift from that exact moment.
+  if (existingOpen && switchShift) {
+    const prevInMs = Date.parse(existingOpen.clock_in_at);
+    let handoverMs = nowDate.getTime();
+
+    if (existingOpen.shift_id) {
+      const prevShift = activeShifts.find(
+        (s) => Number(s.id) === Number(existingOpen.shift_id)
+      );
+      if (prevShift) {
+        const schedEndMs = getShiftScheduledEndMs(prevShift, existingOpen.duty_date, tz);
+        if (
+          Number.isFinite(schedEndMs) &&
+          schedEndMs > prevInMs &&
+          schedEndMs <= nowDate.getTime()
+        ) {
+          handoverMs = schedEndMs;
+        }
+      }
+    }
+
+    const handoverIso = new Date(handoverMs).toISOString();
+    const prevDurationMin = Number.isFinite(prevInMs)
+      ? Math.max(0, Math.round((handoverMs - prevInMs) / 60000))
+      : 0;
+
+    await context.env.DB.prepare(
+      'UPDATE attendance_logs SET clock_out_at = ?, duration_minutes = ?, updated_at = ? WHERE id = ?'
+    )
+      .bind(handoverIso, prevDurationMin, nowIso, existingOpen.id)
+      .run();
+
+    newClockInDate = new Date(handoverMs);
+    const evalNew = evaluateShiftTiming(chosenShift, tz, newClockInDate);
+    dutyDate = evalNew.dutyDate;
+    status = evalNew.status;
+  }
+
+  const newClockInIso = newClockInDate.toISOString();
   const shiftTimeSnapshot = `${chosenShift.start_time} - ${chosenShift.end_time}`;
 
   const res = await context.env.DB.prepare(
@@ -116,7 +161,7 @@ export async function onRequestPost(context) {
       shiftTimeSnapshot,
       autoShiftId,
       dutyDate,
-      nowIso,
+      newClockInIso,
       status,
       notes,
       auth.role,
