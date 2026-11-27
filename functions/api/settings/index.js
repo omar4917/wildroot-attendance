@@ -8,15 +8,20 @@ import {
   requireAuth,
 } from '../../_lib/db.js';
 import { isValidTimeZone } from '../../_lib/time.js';
+import { getWhatsAppConfig } from '../../_lib/notify.js';
 
 export async function onRequestGet(context) {
   const denied = requireAuth(context);
   if (denied) return denied;
 
-  return json({
+  const res = {
     ok: true,
     settings: getPublicSettings(context.data.settings),
-  });
+  };
+  if (context.data.auth.role === 'admin') {
+    res.whatsapp = getWhatsAppConfig(context.data.settings);
+  }
+  return json(res);
 }
 
 export async function onRequestPut(context) {
@@ -56,6 +61,37 @@ export async function onRequestPut(context) {
       'allow_manual_shift_override',
       body.allow_manual_shift_override ? '1' : '0',
     ]);
+  }
+
+  if (body.whatsapp && typeof body.whatsapp === 'object') {
+    const wa = body.whatsapp;
+    if (wa.enabled !== undefined) {
+      updates.push(['wa_enabled', wa.enabled ? '1' : '0']);
+    }
+    if (
+      typeof wa.provider === 'string' &&
+      ['green_api', 'ultramsg', 'webhook'].includes(wa.provider)
+    ) {
+      updates.push(['wa_provider', wa.provider]);
+    }
+    if (typeof wa.api_url === 'string') {
+      updates.push(['wa_api_url', wa.api_url.trim().slice(0, 300)]);
+    }
+    if (typeof wa.instance_id === 'string') {
+      updates.push(['wa_instance_id', wa.instance_id.trim().slice(0, 120)]);
+    }
+    if (typeof wa.api_token === 'string') {
+      updates.push(['wa_api_token', wa.api_token.trim().slice(0, 300)]);
+    }
+    if (typeof wa.group_id === 'string') {
+      updates.push(['wa_group_id', wa.group_id.trim().slice(0, 150)]);
+    }
+    if (wa.notify_clock_in !== undefined) {
+      updates.push(['wa_notify_clock_in', wa.notify_clock_in ? '1' : '0']);
+    }
+    if (wa.notify_clock_out !== undefined) {
+      updates.push(['wa_notify_clock_out', wa.notify_clock_out ? '1' : '0']);
+    }
   }
 
   if (updates.length > 0) {
@@ -128,5 +164,6 @@ export async function onRequestPut(context) {
   return json({
     ok: true,
     settings: getPublicSettings(context.data.settings),
+    whatsapp: getWhatsAppConfig(context.data.settings),
   });
 }

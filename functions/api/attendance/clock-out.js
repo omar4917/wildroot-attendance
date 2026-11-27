@@ -1,4 +1,5 @@
 import { errorJson, json, readJsonBody, requireAuth } from '../../_lib/db.js';
+import { triggerAttendanceWhatsApp } from '../../_lib/notify.js';
 import { getShiftScheduledEndMs } from '../../_lib/time.js';
 
 export async function onRequestPost(context) {
@@ -104,6 +105,17 @@ export async function onRequestPost(context) {
   )
     .bind(openLog.id)
     .first();
+
+  triggerAttendanceWhatsApp(context, 'clock_out', {
+    user_name: updated?.user_name || 'Staff',
+    shift_name: openLog.shift_name_snapshot,
+    shift_time: openLog.shift_time_snapshot,
+    duty_date: openLog.duty_date,
+    clock_in_at: openLog.clock_in_at,
+    clock_out_at: clockOutIso,
+    duration_minutes: durationMinutes,
+    notes: nextNotes,
+  });
 
   return json({ ok: true, log: updated });
 }

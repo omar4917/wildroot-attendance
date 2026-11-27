@@ -409,91 +409,300 @@ export async function renderUsersView(container) {
 }
 
 export async function renderSettingsView(container, state, onSettingsUpdated) {
-  const s = state.settings;
+  const settingsRes = await apiGet('/api/settings');
+  const s = settingsRes.settings || state.settings;
+  const wa = settingsRes.whatsapp || {
+    enabled: false,
+    provider: 'green_api',
+    api_url: '',
+    instance_id: '',
+    api_token: '',
+    group_id: '',
+    notify_clock_in: true,
+    notify_clock_out: true,
+  };
   const tzInList = COMMON_TIMEZONES.includes(s.timezone);
 
   container.innerHTML = `
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Site & Attendance Settings</h2>
-            <p class="card-subtitle">Configure site timezone and auto-shift selection defaults</p>
+    <div class="stack-md">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Site & Attendance Settings</h2>
+              <p class="card-subtitle">Configure site timezone and auto-shift selection defaults</p>
+            </div>
           </div>
+          <form id="site-settings-form">
+            <div class="form-group">
+              <label>Site Name</label>
+              <input type="text" name="site_name" value="${escapeHtml(s.site_name)}" required />
+            </div>
+            <div class="form-group">
+              <label>Timezone (IANA)</label>
+              <select id="tz-preset">
+                ${COMMON_TIMEZONES.map(
+                  (tz) =>
+                    `<option value="${tz}" ${tz === s.timezone ? 'selected' : ''}>${tz}</option>`
+                ).join('')}
+                <option value="__custom__" ${!tzInList ? 'selected' : ''}>Custom IANA Timezone...</option>
+              </select>
+              <input
+                type="text"
+                name="timezone"
+                id="tz-custom-input"
+                value="${escapeHtml(s.timezone)}"
+                style="margin-top:8px;"
+                placeholder="e.g. Asia/Dhaka"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label>Default Early Auto-Select Window (min)</label>
+              <input type="number" name="auto_shift_early_minutes" min="0" max="360" value="${
+                s.auto_shift_early_minutes
+              }" required />
+            </div>
+            <div class="form-group">
+              <label style="display:flex; align-items:center; gap:8px;">
+                <input type="checkbox" name="allow_manual_shift_override" ${
+                  s.allow_manual_shift_override ? 'checked' : ''
+                } style="width:auto;" />
+                Allow staff to manually switch from the auto-selected shift at clock-in
+              </label>
+            </div>
+            <button type="submit" class="btn btn-primary">Save Settings</button>
+          </form>
         </div>
-        <form id="site-settings-form">
-          <div class="form-group">
-            <label>Site Name</label>
-            <input type="text" name="site_name" value="${escapeHtml(s.site_name)}" required />
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Admin Credentials</h2>
+              <p class="card-subtitle">Update your admin username and password</p>
+            </div>
           </div>
-          <div class="form-group">
-            <label>Timezone (IANA)</label>
-            <select id="tz-preset">
-              ${COMMON_TIMEZONES.map(
-                (tz) =>
-                  `<option value="${tz}" ${tz === s.timezone ? 'selected' : ''}>${tz}</option>`
-              ).join('')}
-              <option value="__custom__" ${!tzInList ? 'selected' : ''}>Custom IANA Timezone...</option>
-            </select>
-            <input
-              type="text"
-              name="timezone"
-              id="tz-custom-input"
-              value="${escapeHtml(s.timezone)}"
-              style="margin-top:8px;"
-              placeholder="e.g. Asia/Dhaka"
-              required
-            />
-          </div>
-          <div class="form-group">
-            <label>Default Early Auto-Select Window (min)</label>
-            <input type="number" name="auto_shift_early_minutes" min="0" max="360" value="${
-              s.auto_shift_early_minutes
-            }" required />
-          </div>
-          <div class="form-group">
-            <label style="display:flex; align-items:center; gap:8px;">
-              <input type="checkbox" name="allow_manual_shift_override" ${
-                s.allow_manual_shift_override ? 'checked' : ''
-              } style="width:auto;" />
-              Allow staff to manually switch from the auto-selected shift at clock-in
-            </label>
-          </div>
-          <button type="submit" class="btn btn-primary">Save Settings</button>
-        </form>
+          <form id="admin-creds-form">
+            <div class="form-group">
+              <label>Current Admin Password</label>
+              <input type="password" name="current_password" required autocomplete="current-password" />
+            </div>
+            <div class="form-group">
+              <label>New Username</label>
+              <input type="text" name="new_username" value="${escapeHtml(
+                state.auth.username || ''
+              )}" required />
+            </div>
+            <div class="form-group">
+              <label>Display Name</label>
+              <input type="text" name="display_name" value="${escapeHtml(state.auth.name || '')}" />
+            </div>
+            <div class="form-group">
+              <label>New Password (leave blank to keep current)</label>
+              <input type="password" name="new_password" autocomplete="new-password" />
+            </div>
+            <button type="submit" class="btn btn-primary">Update Admin Credentials</button>
+          </form>
+        </div>
       </div>
 
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Admin Credentials</h2>
-            <p class="card-subtitle">Update your admin username and password</p>
+            <h2 class="card-title">WhatsApp Team Group Notifications</h2>
+            <p class="card-subtitle">Automatically post Clock In, Shift Handover, and Clock Out updates to your team WhatsApp group</p>
           </div>
+          <span class="badge ${wa.enabled ? 'badge-active' : 'badge-inactive'}">
+            ${wa.enabled ? 'Enabled' : 'Disabled'}
+          </span>
         </div>
-        <form id="admin-creds-form">
+
+        <form id="whatsapp-settings-form">
           <div class="form-group">
-            <label>Current Admin Password</label>
-            <input type="password" name="current_password" required autocomplete="current-password" />
+            <label style="display:flex; align-items:center; gap:8px;">
+              <input type="checkbox" name="enabled" ${wa.enabled ? 'checked' : ''} style="width:auto;" />
+              Enable automatic WhatsApp group messages on Clock In & Clock Out
+            </label>
           </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>WhatsApp Gateway Provider</label>
+              <select name="provider" id="wa-provider-select">
+                <option value="green_api" ${wa.provider === 'green_api' ? 'selected' : ''}>Green API (Team Group · Free developer plan)</option>
+                <option value="ultramsg" ${wa.provider === 'ultramsg' ? 'selected' : ''}>UltraMsg (Team Group)</option>
+                <option value="webhook" ${wa.provider === 'webhook' ? 'selected' : ''}>Custom Webhook (n8n / Make / Evolution API)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label id="wa-url-label">API Host URL (optional for Green API, required for Webhook)</label>
+              <input type="text" name="api_url" id="wa-api-url" value="${escapeHtml(
+                wa.api_url || ''
+              )}" placeholder="https://api.green-api.com" />
+            </div>
+          </div>
+
+          <div class="alert alert-info" id="wa-guide-box" style="margin-bottom:14px;"></div>
+
+          <div class="form-row" id="wa-creds-row">
+            <div class="form-group">
+              <label>Instance ID</label>
+              <input type="text" name="instance_id" id="wa-instance-id" value="${escapeHtml(
+                wa.instance_id || ''
+              )}" placeholder="e.g. 7103123456" />
+            </div>
+            <div class="form-group">
+              <label>API Token (or Bearer Token for Webhook)</label>
+              <input type="password" name="api_token" id="wa-api-token" value="${escapeHtml(
+                wa.api_token || ''
+              )}" placeholder="Paste API token" autocomplete="off" />
+            </div>
+          </div>
+
           <div class="form-group">
-            <label>New Username</label>
-            <input type="text" name="new_username" value="${escapeHtml(
-              state.auth.username || ''
-            )}" required />
+            <label>Team WhatsApp Group ID (ends with @g.us)</label>
+            <div class="flex-gap">
+              <input type="text" name="group_id" id="wa-group-id" value="${escapeHtml(
+                wa.group_id || ''
+              )}" placeholder="e.g. 120363012345678901@g.us" style="flex:1; min-width:220px;" />
+              <button type="button" id="btn-wa-load-groups" class="btn btn-secondary">Load My Groups</button>
+            </div>
+            <div id="wa-groups-picker" class="hidden" style="margin-top:8px;">
+              <select id="wa-groups-select"></select>
+            </div>
           </div>
-          <div class="form-group">
-            <label>Display Name</label>
-            <input type="text" name="display_name" value="${escapeHtml(state.auth.name || '')}" />
+
+          <div class="flex-gap" style="margin-bottom:14px;">
+            <label style="display:inline-flex; align-items:center; gap:7px; margin:0;">
+              <input type="checkbox" name="notify_clock_in" ${
+                wa.notify_clock_in ? 'checked' : ''
+              } style="width:auto;" />
+              Send on Clock In & Shift Switch
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:7px; margin:0;">
+              <input type="checkbox" name="notify_clock_out" ${
+                wa.notify_clock_out ? 'checked' : ''
+              } style="width:auto;" />
+              Send on Clock Out
+            </label>
           </div>
-          <div class="form-group">
-            <label>New Password (leave blank to keep current)</label>
-            <input type="password" name="new_password" autocomplete="new-password" />
+
+          <div class="flex-gap">
+            <button type="submit" class="btn btn-primary">Save WhatsApp Settings</button>
+            <button type="button" id="btn-wa-test" class="btn btn-secondary">Send Test Message</button>
           </div>
-          <button type="submit" class="btn btn-primary">Update Admin Credentials</button>
         </form>
       </div>
     </div>
   `;
+
+  const waProviderSel = document.getElementById('wa-provider-select');
+  const waGuideBox = document.getElementById('wa-guide-box');
+  const waUrlLabel = document.getElementById('wa-url-label');
+  const waApiUrl = document.getElementById('wa-api-url');
+  const waLoadGroupsBtn = document.getElementById('btn-wa-load-groups');
+
+  const updateWaGuide = () => {
+    const p = waProviderSel.value;
+    if (p === 'green_api') {
+      waUrlLabel.textContent = 'Green API Host URL (from your Green API dashboard, e.g. https://7103.api.greenapi.com)';
+      waApiUrl.placeholder = 'https://api.green-api.com';
+      waLoadGroupsBtn.classList.remove('hidden');
+      waGuideBox.innerHTML = `<span><strong>Green API Quick Setup:</strong> 1) Create a free developer instance at <strong>green-api.com</strong> and scan the QR code with WhatsApp. 2) Paste your <strong>API URL</strong>, <strong>idInstance</strong>, and <strong>apiTokenInstance</strong>. 3) Click <strong>Load My Groups</strong> to pick your team group.</span>`;
+    } else if (p === 'ultramsg') {
+      waUrlLabel.textContent = 'API URL (not needed for UltraMsg)';
+      waApiUrl.placeholder = '(Optional)';
+      waLoadGroupsBtn.classList.remove('hidden');
+      waGuideBox.innerHTML = `<span><strong>UltraMsg Quick Setup:</strong> 1) Create an instance at <strong>ultramsg.com</strong> and scan the QR code. 2) Paste your <strong>Instance ID</strong> and <strong>Token</strong>. 3) Click <strong>Load My Groups</strong> to select your team group.</span>`;
+    } else {
+      waUrlLabel.textContent = 'Webhook POST URL (required)';
+      waApiUrl.placeholder = 'https://your-n8n-or-gateway-webhook-url';
+      waLoadGroupsBtn.classList.add('hidden');
+      waGuideBox.innerHTML = `<span><strong>Webhook Setup:</strong> Posts JSON <code>{ event, message, text, group_id, user_name, shift_name, clock_in_at, clock_out_at, duration_minutes }</code> to your n8n, Make, or Evolution API endpoint.</span>`;
+    }
+  };
+  waProviderSel.onchange = updateWaGuide;
+  updateWaGuide();
+
+  const readWaPayload = () => {
+    const fd = new FormData(document.getElementById('whatsapp-settings-form'));
+    return {
+      enabled: fd.get('enabled') === 'on',
+      provider: fd.get('provider'),
+      api_url: fd.get('api_url') || '',
+      instance_id: fd.get('instance_id') || '',
+      api_token: fd.get('api_token') || '',
+      group_id: fd.get('group_id') || '',
+      notify_clock_in: fd.get('notify_clock_in') === 'on',
+      notify_clock_out: fd.get('notify_clock_out') === 'on',
+    };
+  };
+
+  waLoadGroupsBtn.onclick = async () => {
+    waLoadGroupsBtn.disabled = true;
+    waLoadGroupsBtn.textContent = 'Loading...';
+    try {
+      const res = await apiPost('/api/settings/whatsapp-groups', {
+        whatsapp: readWaPayload(),
+      });
+      const groups = res.groups || [];
+      const pickerWrap = document.getElementById('wa-groups-picker');
+      const pickerSel = document.getElementById('wa-groups-select');
+      if (groups.length === 0) {
+        showToast('No WhatsApp groups found on this account yet', 'error');
+        pickerWrap.classList.add('hidden');
+      } else {
+        pickerSel.innerHTML =
+          `<option value="">-- Select a WhatsApp Group (${groups.length} found) --</option>` +
+          groups
+            .map(
+              (g) =>
+                `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)} (${escapeHtml(
+                  g.id
+                )})</option>`
+            )
+            .join('');
+        pickerWrap.classList.remove('hidden');
+        pickerSel.onchange = () => {
+          if (pickerSel.value) {
+            document.getElementById('wa-group-id').value = pickerSel.value;
+          }
+        };
+        showToast(`Loaded ${groups.length} WhatsApp group(s)`, 'success');
+      }
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      waLoadGroupsBtn.disabled = false;
+      waLoadGroupsBtn.textContent = 'Load My Groups';
+    }
+  };
+
+  document.getElementById('whatsapp-settings-form').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await apiPut('/api/settings', { whatsapp: readWaPayload() });
+      showToast('WhatsApp settings saved', 'success');
+      if (onSettingsUpdated) onSettingsUpdated();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  document.getElementById('btn-wa-test').onclick = async () => {
+    const btn = document.getElementById('btn-wa-test');
+    btn.disabled = true;
+    btn.textContent = 'Sending...';
+    try {
+      await apiPost('/api/settings/whatsapp-test', { whatsapp: readWaPayload() });
+      showToast('Test WhatsApp message sent to your group!', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Send Test Message';
+    }
+  };
 
   const tzPreset = document.getElementById('tz-preset');
   const tzInput = document.getElementById('tz-custom-input');

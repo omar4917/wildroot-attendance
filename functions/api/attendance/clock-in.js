@@ -1,4 +1,5 @@
 import { errorJson, json, readJsonBody, requireAuth } from '../../_lib/db.js';
+import { triggerAttendanceWhatsApp } from '../../_lib/notify.js';
 import {
   addDays,
   autoSelectShift,
@@ -104,6 +105,7 @@ export async function onRequestPost(context) {
   const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 250) : '';
   const nowIso = nowDate.toISOString();
   let newClockInDate = nowDate;
+  let switchedPrevDuration = null;
 
   // If switching directly from an active earlier shift, close the earlier shift cleanly
   // at its scheduled end (if already passed) or now, and start the new shift from that exact moment.
@@ -131,6 +133,7 @@ export async function onRequestPost(context) {
     const prevDurationMin = Number.isFinite(prevInMs)
       ? Math.max(0, Math.round((handoverMs - prevInMs) / 60000))
       : 0;
+    switchedPrevDuration = prevDurationMin;
 
     await context.env.DB.prepare(
       'UPDATE attendance_logs SET clock_out_at = ?, duration_minutes = ?, updated_at = ? WHERE id = ?'
@@ -179,6 +182,21 @@ export async function onRequestPost(context) {
   )
     .bind(res.meta.last_row_id)
     .first();
+
+  triggerAttendanceWhatsApp(
+    context,
+    existingOpen && switchShift ? 'switch_shift' : 'clock_in',
+    {
+      user_name: created?.user_name || user.name,
+      shift_name: chosenShift.name,
+      shift_time: shiftTimeSnapshot,
+      duty_date: dutyDate,
+      clock_in_at: newClockInIso,
+      notes,
+      prev_shift_name: existingOpen?.shift_name_snapshot || '',
+      prev_duration_minutes: switchedPrevDuration,
+    }
+  );
 
   return json({ ok: true, log: created }, 201);
 }
