@@ -220,8 +220,8 @@ export async function renderScheduleView(container, state) {
                                 }
                               </td>
                               ${cellsHtml}
-                              <td class="mono" style="white-space:nowrap; padding:6px 10px;">
-                                <strong>${shiftCount}</strong>S / <strong>${offCount}</strong>O
+                              <td class="mono" style="white-space:nowrap; padding:6px 10px; font-size:12px;">
+                                <strong>${shiftCount}</strong> Shifts / <strong>${offCount}</strong> Off
                               </td>
                             </tr>
                           `;
