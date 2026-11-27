@@ -1,0 +1,11 @@
+name = "wildroot-attendance"
+compatibility_date = "2024-11-01"
+pages_build_output_dir = "public"
+
+[vars]
+DEFAULT_TIMEZONE = "Asia/Dhaka"
+
+# Bind your D1 database in Cloudflare Pages Dashboard -> Settings -> Bindings:
+#   Variable name: DB
+#   D1 database:   <your D1 database>
+# Tables, default settings, and initial admin are auto-created on first request.
